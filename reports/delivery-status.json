@@ -1,0 +1,12 @@
+{
+  "upstream_commit": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e",
+  "server_directory": "/home/liulk/gaojy/SAWM",
+  "environment": ".venv-sawm",
+  "tests_passed": 11,
+  "pip_check": "passed",
+  "pretrained_vjepa": "downloaded and tested",
+  "pretrained_qwen_3b": "downloaded and tested",
+  "real_navsim_training": "not run: camera images, training metric cache and reviewed semantic labels still missing",
+  "tests_use_synthetic_observations": true,
+  "dataset_status": "foundation complete; further download paused by user; see dataset-status.json"
+}

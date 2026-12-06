@@ -1,0 +1,10 @@
+{
+  "time": "2026-12-06T15:44:10.562896+00:00",
+  "deleted_file": "/data/liulk/gaojy/Dataset/pusht/pusht_expert_train.h5",
+  "file_bytes": 46300921856,
+  "allocated_bytes": 46300921856,
+  "free_before_bytes": 64903806976,
+  "deleted": true,
+  "removed_symlink": "/home/liulk/gaojy/Dataset/pusht",
+  "free_after_bytes": 111204745216
+}

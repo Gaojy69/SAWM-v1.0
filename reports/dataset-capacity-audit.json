@@ -1,0 +1,98 @@
+{
+  "scope": "metadata-only capacity audit; downloads remain paused",
+  "date": "2026-12-07",
+  "units": {
+    "GB": 1000000000,
+    "GiB": 1073741824
+  },
+  "navtrain": {
+    "tokens_configured": 103288,
+    "tokens_found": 103288,
+    "missing_tokens": [],
+    "logs": 1192,
+    "total_frames_in_logs": 669588,
+    "unique_front_images_current_loader": 264502,
+    "unique_front_images_only_used_by_model": 226176,
+    "groups": {
+      "train": 85109,
+      "val": 18179
+    },
+    "image_storage_sensitivity_decimal_GB": {
+      "50_kB_per_JPEG": 13.2251,
+      "100_kB_per_JPEG": 26.4502,
+      "150_kB_per_JPEG": 39.6753,
+      "200_kB_per_JPEG": 52.9004,
+      "300_kB_per_JPEG": 79.3506
+    },
+    "uncompressed_cache_GiB": {
+      "input_images_float32": 302.6015625,
+      "future_image_pairs_float32": 1513.0078125,
+      "input_and_future_images_float32": 1815.609375,
+      "future_features_fp16": 504.3359375,
+      "input_and_future_images_uint8_if_code_changed": 453.90234375
+    }
+  },
+  "navtest": {
+    "tokens_configured": 12146,
+    "tokens_found": 12146,
+    "missing_tokens": [],
+    "logs": 136,
+    "total_frames_in_logs": 71460,
+    "unique_front_images_current_loader": 30635,
+    "unique_front_images_only_used_by_model": 14247,
+    "groups": {
+      "test": 12146
+    },
+    "image_storage_sensitivity_decimal_GB": {
+      "50_kB_per_JPEG": 1.53175,
+      "100_kB_per_JPEG": 3.0635,
+      "150_kB_per_JPEG": 4.59525,
+      "200_kB_per_JPEG": 6.127,
+      "300_kB_per_JPEG": 9.1905
+    },
+    "uncompressed_cache_GiB": {
+      "input_images_float32": 35.583984375,
+      "future_image_pairs_float32": 177.919921875,
+      "input_and_future_images_float32": 213.50390625,
+      "future_features_fp16": 59.306640625,
+      "input_and_future_images_uint8_if_code_changed": 53.3759765625
+    }
+  },
+  "remote_asset_metadata": {
+    "OpenDriveLab/OpenScene": {
+      "revision": "a76f840b65e972bc45e56c2adced897498e9a026",
+      "trainval": {
+        "archives": 200,
+        "compressed_bytes": 1242213272326,
+        "largest_archive_bytes": 19295805663
+      },
+      "test": {
+        "archives": 32,
+        "compressed_bytes": 127882665618,
+        "largest_archive_bytes": 8642383588
+      }
+    },
+    "LinhanWang/Drive-JEPA": {
+      "revision": "65e0d7284f69bf29d1a4864affcfd84ca4e97a2e",
+      "assets": {
+        "train_metric_cache_v2_pruned.tar": 33455616000,
+        "metric_cache_v2.tar": 3790888960,
+        "anchors_scores_index_v2.tar": 398745600
+      }
+    }
+  },
+  "completed_unix_time": 1796589294.0828593,
+  "assumptions": {
+    "jpeg_sizes": "not measured; 100/150/200/300 kB are sensitivity scenarios, not observations",
+    "raw_frame_selection": "264502 trainval JPEGs requires token-level filtering; current prepare_data.py only filters by camera within selected shards",
+    "navtest_count": "30635 counts loading full scenes; sequential inference normally loads only history",
+    "gzip": "uncompressed tensor bytes calculated exactly; actual gzip/npz disk sizes not measured",
+    "scope": "103288 navtrain scenes includes official train and validation; not redoing encoder video pretraining",
+    "reserve": "3 TB is a conservative storage budget for current float32 image cache route with frame filtering, not an observed dataset size or intrinsic minimum"
+  },
+  "training_base_budget_decimal_GB": {
+    "logs_maps_anchor_index": 14.748917694464001,
+    "metric_cache_tar_bytes_GB": 33.455616,
+    "approx_total_using_tar_size_as_cache_budget": 48.204533694464004
+  }
+}

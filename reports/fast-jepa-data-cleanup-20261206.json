@@ -1,0 +1,11 @@
+{
+  "time": "2026-12-06T15:41:39.486312+00:00",
+  "deleted_path": "/data/liulk/gaojy/fast-jepa-cube/datasets/cube_single_expert.tar.zst.partial",
+  "file_bytes": 183664640,
+  "allocated_bytes": 183664640,
+  "data_free_before_bytes": 64720650240,
+  "historical_full_dataset_path": "/dev/shm/liulk-gaojy-fast-jepa-cube",
+  "historical_full_dataset_exists": false,
+  "deleted": true,
+  "data_free_after_bytes": 64904314880
+}

@@ -1,0 +1,15 @@
+{
+  "device": "NVIDIA GeForce RTX 3090",
+  "future_shape": [
+    1,
+    32,
+    4,
+    256,
+    16,
+    16
+  ],
+  "seconds_forward_backward": 1.466417977000674,
+  "peak_allocated_gib": 0.4171476364135742,
+  "semantic_gradient_l1": 0.0017598599661141634,
+  "finite_loss": true
+}

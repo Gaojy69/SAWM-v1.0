@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-07",
+  "timezone": "Asia/Shanghai",
+  "state": "paused_by_user",
+  "download_process_running": false,
+  "server_data_root": "/data/liulk/gaojy/SAWM",
+  "last_observed_data_free_gib_approx": 52,
+  "completed": [
+    {
+      "name": "maps",
+      "files": 7,
+      "logical_gib": 1.329
+    },
+    {
+      "name": "metadata_trainval",
+      "files": 1192,
+      "logical_gib": 12.266
+    },
+    {
+      "name": "metadata_test",
+      "files": 136,
+      "logical_gib": 0.929
+    },
+    {
+      "name": "anchors_scores_index_v2",
+      "files": 103288,
+      "logical_gib": 0.141
+    },
+    {
+      "name": "metric_cache_v2",
+      "files": 12152,
+      "logical_gib": 3.516
+    }
+  ],
+  "missing": [
+    "camera images including factual future frames",
+    "train_metric_cache_v2_pruned",
+    "two-stage synthetic scenes and sensors",
+    "reviewed semantic labels"
+  ],
+  "preprocessing_completed": false,
+  "real_training_ready": false,
+  "archive_checksums_verified": true,
+  "temporary_archive_directory_empty": true
+}
