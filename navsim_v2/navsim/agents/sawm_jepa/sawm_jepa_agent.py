@@ -16,7 +16,7 @@ from navsim.common.dataclasses import SensorConfig
 from navsim.common.dataloader import MetricCacheLoader
 from navsim.common.utils import mean_time_every_5_calls
 
-from .score_module.compute_navsim_score import get_scores, get_sub_score
+from .score_module.compute_navsim_score import get_scores, get_sub_score, get_training_scores
 from .losses import counterfactual_loss, semantic_consistency_targets
 
 
@@ -139,6 +139,27 @@ class SAWMJEPAAgent(AbstractAgent):
     def compute_score(self, targets, proposals, test=True):
         return self.resolve_scores(self.submit_scores(targets, proposals, test),
                                    targets, proposals, test)
+
+    def submit_training_scores(self, targets, final, coarse):
+        self._ensure_simulator()
+        paths = self.train_metric_cache_paths if self.training else self.test_metric_cache_paths
+        if len(targets['token']) != len(final) or final.shape != coarse.shape:
+            raise ValueError('Token and both candidate batches must match')
+        final_cpu = final.detach().float().cpu().numpy()
+        coarse_cpu = coarse.detach().float().cpu().numpy()
+        items = [dict(token=paths[token], final=fin, coarse=initial)
+                 for token, fin, initial in zip(targets['token'], final_cpu, coarse_cpu)]
+        return [self.persistent_pool.submit(get_training_scores, items[i:i + 2])
+                for i in range(0, len(items), 2)]
+
+    def resolve_training_scores(self, futures, proposals):
+        results = [item for future in futures for item in future.result()]
+        if len(results) != len(proposals):
+            raise RuntimeError('Simulator result count must match the proposal batch')
+        tensors = [torch.as_tensor(np.stack([r[i] for r in results]), device=proposals.device,
+                                  dtype=torch.bool if i in (2, 3) else torch.float32)
+                   for i in range(4)]
+        return (*tensors, [r[4] for r in results])
 
     def score_loss(self, pred_logit, agents_state, pred_area_logits, target_scores, gt_states, gt_valid, gt_ego_areas):
         if agents_state is not None:
@@ -282,7 +303,12 @@ class SAWMJEPAAgent(AbstractAgent):
         # Both candidate sets retain independent simulations and normalization.
         # Submit before GPU target encoding so CPU work overlaps useful CUDA work.
         pending = None
-        if config.overlap_simulation:
+        paired = None
+        if config.optimized_scoring:
+            paired = self.submit_training_scores(targets, pred['proposals'], pred['coarse_proposals'])
+            if not config.overlap_simulation:
+                paired_result = self.resolve_training_scores(paired, pred['proposals'])
+        elif config.overlap_simulation:
             pending = (self.submit_scores(targets, pred['proposals'], test=False),
                        self.submit_scores(targets, pred['coarse_proposals'], test=False))
         else:
@@ -315,8 +341,13 @@ class SAWMJEPAAgent(AbstractAgent):
         if pending is not None:
             final_result = self.resolve_scores(pending[0], targets, pred['proposals'], test=False)
             coarse_result = self.resolve_scores(pending[1], targets, pred['coarse_proposals'], test=False)
-        _, _, ts, _, _, _, indices = final_result
-        _, _, _, corners, valid, areas, _ = coarse_result
+        if paired is not None:
+            if config.overlap_simulation:
+                paired_result = self.resolve_training_scores(paired, pred['proposals'])
+            ts, corners, valid, areas, indices = paired_result
+        else:
+            _, _, ts, _, _, _, indices = final_result
+            _, _, _, corners, valid, areas, _ = coarse_result
         traj, _, _, _, _ = self.trajectory_loss_anchors(
             pred['proposal_list'], targets['trajectory'], config, indices)
         score = F.binary_cross_entropy_with_logits(pred['pred_logit'], ts[..., -6:])

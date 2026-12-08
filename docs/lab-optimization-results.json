@@ -1,0 +1,252 @@
+{
+  "baseline": {
+    "arguments": {
+      "batch_size": 32,
+      "run_dir": "/data/liulk/gaojy/SAWM-runs/performance-20261209/baseline",
+      "workers": 2,
+      "sim_workers": 6,
+      "no_overlap": false,
+      "optimized": false,
+      "frame_cache": "",
+      "cv_threads": null,
+      "steps": 6,
+      "warmup": 2
+    },
+    "measured_steps": 6,
+    "global_samples": 384,
+    "global_samples_per_second": 7.462921710402952,
+    "rank_mean_seconds": [
+      {
+        "step_s": 8.57572978566653,
+        "data_wait_transfer_s": 0.09122664516811103,
+        "forward_s": 1.5279931006662082,
+        "loss_total_s": 3.570993831507318,
+        "simulator_s": 0.0,
+        "future_encoder_s": 1.314290850670659,
+        "backward_ddp_s": 3.320913877672865,
+        "optimizer_s": 0.004936035329592414,
+        "score_submit_s": 0.00642461099778302,
+        "score_wait_s": 2.094655792670286
+      },
+      {
+        "step_s": 8.574768504831203,
+        "data_wait_transfer_s": 0.0906461208408776,
+        "forward_s": 1.525467731495155,
+        "loss_total_s": 3.153086895996239,
+        "simulator_s": 0.0,
+        "future_encoder_s": 1.318043125497449,
+        "backward_ddp_s": 3.325121331998768,
+        "optimizer_s": 0.0038015411749559767,
+        "score_submit_s": 0.005527381338955213,
+        "score_wait_s": 1.6816388543423575
+      }
+    ],
+    "peak_allocated_mib": 19976.03125,
+    "peak_reserved_mib": 20604.0,
+    "trainable_parameter_elements_by_ndim": {
+      "2": 9526784,
+      "1": 43872,
+      "4": 196608,
+      "3": 65536
+    },
+    "caveats": [
+      "Short warmed-up benchmark; validation/checkpoint IO excluded.",
+      "Synchronized phase timers add overhead; elapsed includes real data and real simulations.",
+      "Weights loaded from the same Stage 1 checkpoint, fresh AdamW state per experiment; no weights saved."
+    ]
+  },
+  "optimized": {
+    "arguments": {
+      "batch_size": 32,
+      "run_dir": "/data/liulk/gaojy/SAWM-runs/performance-20261209/optimized-tuned",
+      "workers": 4,
+      "sim_workers": 8,
+      "no_overlap": false,
+      "optimized": true,
+      "frame_cache": "/data/liulk/gaojy/SAWM-frame-cache",
+      "cv_threads": 1,
+      "steps": 6,
+      "warmup": 2
+    },
+    "measured_steps": 6,
+    "global_samples": 384,
+    "global_samples_per_second": 9.176258610814555,
+    "rank_mean_seconds": [
+      {
+        "step_s": 6.9745200864951284,
+        "data_wait_transfer_s": 0.09886436033411883,
+        "forward_s": 1.5140997373285547,
+        "loss_total_s": 1.98096983700331,
+        "simulator_s": 0.0,
+        "future_encoder_s": 1.3151523551593225,
+        "backward_ddp_s": 3.3132500691669216,
+        "optimizer_s": 0.003333101500174962,
+        "score_submit_s": 0.0021707819929967322,
+        "score_wait_s": 0.5510613803344313
+      },
+      {
+        "step_s": 6.973214973331778,
+        "data_wait_transfer_s": 0.09887466634002824,
+        "forward_s": 1.5235222391638672,
+        "loss_total_s": 1.9538426014914876,
+        "simulator_s": 0.0,
+        "future_encoder_s": 1.3176805009958723,
+        "backward_ddp_s": 3.3145014051697217,
+        "optimizer_s": 0.003202782002820944,
+        "score_submit_s": 0.001756775498506613,
+        "score_wait_s": 0.5221883988318344
+      }
+    ],
+    "peak_allocated_mib": 19976.03125,
+    "peak_reserved_mib": 20604.0,
+    "trainable_parameter_elements_by_ndim": {
+      "2": 9526784,
+      "1": 43872,
+      "4": 196608,
+      "3": 65536
+    },
+    "caveats": [
+      "Short warmed-up benchmark; validation/checkpoint IO excluded.",
+      "Synchronized phase timers add overhead; elapsed includes real data and real simulations.",
+      "Weights loaded from the same Stage 1 checkpoint, fresh AdamW state per experiment; no weights saved."
+    ]
+  },
+  "equivalence": [
+    {
+      "raw_read_s": 1.6917633200064301,
+      "indexed_read_s": 0.1918222510139458,
+      "original_score_s": 0.615519372979179,
+      "optimized_score_s": 0.2901815470249858,
+      "token": "1aa44d46e4ab5bc7",
+      "candidates": 32,
+      "collision_labels": 112,
+      "area_labels": 2
+    },
+    {
+      "raw_read_s": 0.557296894985484,
+      "indexed_read_s": 0.2689194539852906,
+      "original_score_s": 0.5713530580105726,
+      "optimized_score_s": 0.26140769600169733,
+      "token": "ddbfb3b2a05c5918",
+      "candidates": 32,
+      "collision_labels": 0,
+      "area_labels": 431
+    },
+    {
+      "raw_read_s": 0.6738349099759944,
+      "indexed_read_s": 0.2622665280068759,
+      "original_score_s": 1.070766240998637,
+      "optimized_score_s": 0.49333842302439734,
+      "token": "d08431f590c8590f",
+      "candidates": 32,
+      "collision_labels": 615,
+      "area_labels": 60
+    },
+    {
+      "raw_read_s": 2.313071608019527,
+      "indexed_read_s": 0.21621980701456778,
+      "original_score_s": 0.6044201170152519,
+      "optimized_score_s": 0.6125677249801811,
+      "token": "f29cb70f7e34576e",
+      "candidates": 32,
+      "collision_labels": 317,
+      "area_labels": 186
+    },
+    {
+      "raw_read_s": 1.135504942998523,
+      "indexed_read_s": 0.19261298299534246,
+      "original_score_s": 0.4610050350020174,
+      "optimized_score_s": 0.2841239710105583,
+      "token": "98cb435b81215ef6",
+      "candidates": 32,
+      "collision_labels": 172,
+      "area_labels": 20
+    },
+    {
+      "raw_read_s": 1.4297948330058716,
+      "indexed_read_s": 0.2655385749822017,
+      "original_score_s": 1.285794111987343,
+      "optimized_score_s": 0.4529177369840909,
+      "token": "3d378c00e98b5163",
+      "candidates": 32,
+      "collision_labels": 659,
+      "area_labels": 560
+    },
+    {
+      "raw_read_s": 0.7802461700048298,
+      "indexed_read_s": 0.24006077100057155,
+      "original_score_s": 0.4797329250141047,
+      "optimized_score_s": 0.7726620619941968,
+      "token": "f23b3b874df459f9",
+      "candidates": 32,
+      "collision_labels": 363,
+      "area_labels": 1056
+    },
+    {
+      "raw_read_s": 1.041835223993985,
+      "indexed_read_s": 0.2677945820032619,
+      "original_score_s": 0.4785347710130736,
+      "optimized_score_s": 0.26445600000442937,
+      "token": "5b34777ea18a5d04",
+      "candidates": 32,
+      "collision_labels": 160,
+      "area_labels": 1124
+    }
+  ],
+  "baseline_repeat": {
+    "arguments": {
+      "batch_size": 32,
+      "run_dir": "/data/liulk/gaojy/SAWM-runs/performance-20261209/baseline-repeat",
+      "workers": 2,
+      "sim_workers": 6,
+      "no_overlap": false,
+      "optimized": false,
+      "frame_cache": "",
+      "cv_threads": null,
+      "steps": 6,
+      "warmup": 2
+    },
+    "measured_steps": 6,
+    "global_samples": 384,
+    "global_samples_per_second": 7.678348852778724,
+    "rank_mean_seconds": [
+      {
+        "step_s": 8.335125327997957,
+        "data_wait_transfer_s": 0.09276029683921176,
+        "forward_s": 1.523773476331068,
+        "loss_total_s": 3.2753133758330173,
+        "simulator_s": 0.0,
+        "future_encoder_s": 1.316987539161346,
+        "backward_ddp_s": 3.377459217828194,
+        "optimizer_s": 0.004633753002660039,
+        "score_submit_s": 0.006247660009345661,
+        "score_wait_s": 1.8039941698370967
+      },
+      {
+        "step_s": 8.334795799499261,
+        "data_wait_transfer_s": 0.09226192099837742,
+        "forward_s": 1.530113645834111,
+        "loss_total_s": 3.134059605494258,
+        "simulator_s": 0.0,
+        "future_encoder_s": 1.3202274656650843,
+        "backward_ddp_s": 3.383042153499749,
+        "optimizer_s": 0.00414652083418332,
+        "score_submit_s": 0.004864008165895939,
+        "score_wait_s": 1.6646062969957711
+      }
+    ],
+    "peak_allocated_mib": 19976.03125,
+    "peak_reserved_mib": 20604.0,
+    "trainable_parameter_elements_by_ndim": {
+      "2": 9526784,
+      "1": 43872,
+      "4": 196608,
+      "3": 65536
+    },
+    "caveats": [
+      "Short warmed-up benchmark; validation/checkpoint IO excluded.",
+      "Synchronized phase timers add overhead; elapsed includes real data and real simulations.",
+      "Weights loaded from the same Stage 1 checkpoint, fresh AdamW state per experiment; no weights saved."
+    ]
+  }
+}

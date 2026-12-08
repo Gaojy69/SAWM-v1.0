@@ -14,6 +14,15 @@ from pytorch_lightning.loggers import CSVLogger
 from pytorch_lightning.strategies import DDPStrategy
 
 
+def init_data_worker(worker_id):
+    # Preserve Lightning's rank-aware RNG initialization; prevent 96 OpenCV
+    # threads per loader worker from competing with the simulator processes.
+    from lightning_fabric.utilities.seed import pl_worker_init_function
+    import cv2
+    pl_worker_init_function(worker_id, rank=int(os.environ.get('RANK', '0')))
+    cv2.setNumThreads(1)
+
+
 class TrainingAudit(Callback):
     def on_fit_start(self, trainer, module):
         self.start = time.monotonic()
@@ -59,6 +68,8 @@ def main():
     p.add_argument('--data-root', type=Path, required=True)
     p.add_argument('--run-dir', type=Path, required=True)
     p.add_argument('--index', type=Path)
+    p.add_argument('--frame-cache', default='', help='Indexed raw frames built with build_frame_cache.py')
+    p.add_argument('--legacy-scoring', action='store_true', help='Use the original two complete scoring passes')
     p.add_argument('--batch-size', type=int, default=32)
     p.add_argument('--workers', type=int, default=2)
     p.add_argument('--simulator-workers', type=int, default=6)
@@ -92,6 +103,7 @@ def main():
     if not 0 <= target_ema < 1:
         raise ValueError('target-ema must lie in [0, 1)')
     config = SAWMJEPAConfig(target_ema=target_ema, overlap_simulation=not args.no_overlap_simulation, enable_vlm=args.stage == 2,
+        optimized_scoring=not args.legacy_scoring, frame_cache_dir=args.frame_cache,
         semantic_label_dir=args.semantic_labels,
         vlm_model_name=str(repo / 'weights/Qwen2.5-VL-3B-Instruct'),
         vjepa_checkpoint=str(repo / 'exp/Drive-JEPA-cache/vitl_merge_3dataset_e50.pt'),
@@ -111,7 +123,7 @@ def main():
     agent = SAWMJEPAAgent(config, lr=1e-4, checkpoint_path=args.init_checkpoint)
     module = AgentLightningModule(agent)
     dl = dict(batch_size=args.batch_size, num_workers=args.workers, pin_memory=True,
-              persistent_workers=args.workers > 0)
+              persistent_workers=args.workers > 0, worker_init_fn=init_data_worker)
     if args.workers:
         dl.update(prefetch_factor=2, multiprocessing_context='spawn')
     train_dl = DataLoader(train, shuffle=True, drop_last=True, **dl)

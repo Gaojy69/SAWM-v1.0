@@ -210,6 +210,15 @@ class PDMScorer:
         pdm_scores = self._aggregate_pdm_scores()
         return pdm_scores
 
+    def score_counterfactual_proposals(self, states, observation, centerline,
+                                      route_lane_ids, drivable_area_map, human_past_trajectory):
+        """Evaluate all operations required by collision/TTC and ego-area labels."""
+        self._reset(states, observation, centerline, route_lane_ids,
+                    drivable_area_map, human_past_trajectory)
+        self._calculate_ego_area()
+        self._calculate_no_at_fault_collision()
+        self._calculate_ttc()
+
     def _aggregate_scores(self) -> npt.NDArray[np.float64]:
         """
         Aggregates metrics with multiplicative and weighted average.

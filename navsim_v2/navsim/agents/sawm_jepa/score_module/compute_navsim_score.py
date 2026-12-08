@@ -91,14 +91,19 @@ def after_score_proposals(scorer, final_scores, initial_ego_state, test):
                      ego_progress,time_to_collision_within_bound,lane_keeping,comfort,final_scores
                      ],axis=-1)
     
+    corners, labels, areas = counterfactual_targets(scorer, initial_ego_state, test)
+    return scores[1:], corners, labels, areas
+
+
+def counterfactual_targets(scorer, initial_ego_state, test=False):
     num_col=2
-    key_agent_corners = np.zeros([scores.shape[0], scorer.proposal_sampling.num_poses ,num_col, 4, 2])
-    key_agent_labels = np.zeros([scores.shape[0], scorer.proposal_sampling.num_poses ,num_col],dtype=bool)
+    key_agent_corners = np.zeros([scorer._num_proposals, scorer.proposal_sampling.num_poses ,num_col, 4, 2])
+    key_agent_labels = np.zeros([scorer._num_proposals, scorer.proposal_sampling.num_poses ,num_col],dtype=bool)
     ego_areas = scorer._ego_areas[:,1:,1:]
 
     
     if not test:
-        for i in range(len(scores)):
+        for i in range(scorer._num_proposals):
             # proposal_collided_track_ids=scorer.proposal_collided_track_ids[i]
             proposal_fault_collided_track_ids = scorer.proposal_fault_collided_track_ids[i]
             # temp_collided_track_ids=scorer.temp_collided_track_ids[i]
@@ -136,4 +141,25 @@ def after_score_proposals(scorer, final_scores, initial_ego_state, test):
 
         key_agent_corners=key_agent_corners.dot(mat)
     
-    return scores[1:],key_agent_corners[1:],key_agent_labels[1:],ego_areas[1:]
+    return key_agent_corners[1:], key_agent_labels[1:], ego_areas[1:]
+
+
+def get_training_scores(items):
+    """One scene load for both sets; each keeps its own reference and simulation."""
+    return [get_training_score(item['token'], item['final'], item['coarse']) for item in items]
+
+
+def get_training_score(path, final, coarse):
+    cache = load_metric_cache(path)
+    indices = np.load(str(path).replace('train_metric_cache_v2_pruned', 'anchors_scores_index_v2') + '.npy')
+    states = before_score_proposals(cache, final, cache.ego_state)
+    values = scorer.score_proposals(states, cache.observation, cache.centerline,
+        cache.route_lane_ids, cache.drivable_area_map, cache.map_parameters,
+        None, cache.past_human_trajectory)
+    # Final candidates only need scalar metric targets, not collision geometry.
+    scores, _, _, _ = after_score_proposals(scorer, values, cache.ego_state, True)
+    states = before_score_proposals(cache, coarse, cache.ego_state)
+    scorer.score_counterfactual_proposals(states, cache.observation, cache.centerline,
+        cache.route_lane_ids, cache.drivable_area_map, cache.past_human_trajectory)
+    corners, labels, areas = counterfactual_targets(scorer, cache.ego_state)
+    return scores, corners, labels, areas, indices

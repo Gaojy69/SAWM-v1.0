@@ -22,10 +22,11 @@ class FixtureEncoder(nn.Module):
 
 
 @pytest.mark.parametrize("overlap", [False, True])
-def test_full_wada_agent_training_and_inference(monkeypatch, overlap):
+@pytest.mark.parametrize("optimized", [False, True])
+def test_full_wada_agent_training_and_inference(monkeypatch, overlap, optimized):
     monkeypatch.setattr(model_module,'ImgEncoder',FixtureEncoder)
     dev='cuda' if torch.cuda.is_available() else 'cpu'
-    cfg=SAWMJEPAConfig(overlap_simulation=overlap,tf_d_model=32,tf_d_ffn=64,wm_num_layers=1,bev_latent_h=8,bev_latent_w=8,
+    cfg=SAWMJEPAConfig(optimized_scoring=optimized,overlap_simulation=overlap,tf_d_model=32,tf_d_ffn=64,wm_num_layers=1,bev_latent_h=8,bev_latent_w=8,
                        anchors_path=str(Path(__file__).resolve().parents[2]/'navsim_v2/data/8192.npy'))
     agent=SAWMJEPAAgent(cfg,1e-4,checkpoint_path='').to(dev).train()
     def fake_score(targets,proposals,test=False):
@@ -43,6 +44,16 @@ def test_full_wada_agent_training_and_inference(monkeypatch, overlap):
         return fake_score(targets,proposals,test)
     monkeypatch.setattr(agent,'submit_scores',submit)
     monkeypatch.setattr(agent,'resolve_scores',resolve)
+    def paired_submit(targets, final, coarse):
+        events.append('submit_pair')
+        return (targets, final, coarse)
+    def paired_resolve(pending, proposals):
+        events.append('resolve_pair')
+        targets, final, coarse = pending
+        fin, ini = fake_score(targets, final), fake_score(targets, coarse)
+        return fin[2], ini[3], ini[4], ini[5], fin[6]
+    monkeypatch.setattr(agent,'submit_training_scores',paired_submit)
+    monkeypatch.setattr(agent,'resolve_training_scores',paired_resolve)
     hook=agent._pad_model.target_image_projector.register_forward_hook(lambda *args: events.append('target'))
     cal=torch.eye(4,device=dev)[None,None]; cal[:,:,2,3]=20; cal[:,:,0,3]=5120; cal[:,:,1,3]=2560
     features=dict(camera_feature_1=torch.rand(1,3,256,512,device=dev),camera_feature_2=torch.rand(1,3,256,512,device=dev),
@@ -53,14 +64,19 @@ def test_full_wada_agent_training_and_inference(monkeypatch, overlap):
     rng = np.random.get_state()
     loss=agent.compute_loss(features,targets,pred)
     hook.remove()
-    if overlap:
+    if optimized:
+        assert events[0] == 'submit_pair'
+        assert (events.index('target') < events.index('resolve_pair')) == overlap
+    elif overlap:
         assert events[:2] == ['submit','submit']
         assert events.index('target') < events.index('resolve')
         assert events.count('resolve') == 2
     # Same proposals/labels/RNG must give the same objective in either schedule.
     np.random.set_state(rng)
+    cfg.optimized_scoring = not optimized
     cfg.overlap_simulation = not overlap
     reference = agent.compute_loss(features, targets, pred)
+    cfg.optimized_scoring = optimized
     cfg.overlap_simulation = overlap
     for key in loss:
         torch.testing.assert_close(loss[key], reference[key])

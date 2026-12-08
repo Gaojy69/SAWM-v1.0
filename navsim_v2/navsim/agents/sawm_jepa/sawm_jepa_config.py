@@ -29,6 +29,8 @@ class SAWMJEPAConfig:
     cf_area_weight: float = 1.0
     sem_anchor_weight: float = 0.2
     sem_score_weight: float = 0.5
+    optimized_scoring: bool = True
+    frame_cache_dir: str = ''
     overlap_simulation: bool = True  # CPU scoring overlaps GPU future-target/loss computation
     target_ema: float = 0.996
     max_xy_shift: float = 2.5

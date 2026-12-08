@@ -22,6 +22,13 @@
 - 实验室工程目标路径 `/home/liulk/gaojy/SAWM`，数据沿用 `/data/liulk/gaojy/SAWM`。数据以云端已审计版本为基准同步，包含官方全量 navtrain/navtest 场景的前视相机、地图、场景日志、训练/测试 metric cache 和多模态锚点监督；不含 LiDAR 或其余相机。语义标签仍需后续离线生成。
 - 训练入口已支持环境变量 `SAWM_DATA_ROOT` 和 `SAWM_RUN_DIR`，迁移后须重建 metric cache CSV 中的绝对路径。传输与校验方法见 [LAB_SYNC.md](docs/LAB_SYNC.md)，本次优化和测试边界见 [PERFORMANCE.md](docs/PERFORMANCE.md)。
 
+## 2026-12-09 实验室 CPU/DataLoader 优化
+
+- 训练每个场景合并提交粗轨迹和精修轨迹：共用一次 LZMA metric cache 与锚点索引读取，仍分别仿真各 **32 条候选 + 原 PDM 参考轨迹**。精修候选保留原完整评分；粗候选计算碰撞、TTC 和 ego-area 标签需要的全部操作，省去不参与损失的其余标量指标。损失公式、权重、MTD 锚点采样、监督时刻及候选数不变。
+- `scripts/sawm/build_frame_cache.py` 将原日志无损拆为可 seek 的逐帧 pickle，DataLoader 每次只读场景需要的 14 帧；原 JPEG、resize 算法及标定不变。worker 中 OpenCV 限制为 1 线程，保留 Lightning 的随机种子初始化，避免每 worker 默认 96 线程争用。开启 `--frame-cache /data/liulk/gaojy/SAWM-frame-cache` 使用索引；额外约 16 GiB，不是模型特征缓存。
+- 原始路径可用 `--legacy-scoring` 和省略 `--frame-cache` 对照；`--no-overlap-simulation` 同时适用于新旧评分路径。
+- 实验室全量训练/测试图像、metric cache 与锚点覆盖审计均已完成。优化验收、性能边界、续训命令及日志说明见 [LAB_OPTIMIZATION.md](docs/LAB_OPTIMIZATION.md)。
+
 ## 创新模块与精确代码行号
 
 行号由 Python AST 自动生成，包含函数/类完整范围。修改代码后在仓库根目录运行 `python scripts/sawm/update_readme_index.py` 更新。
@@ -37,16 +44,20 @@
 | 图5：WADA 语义调制 | [traj_refiner.py](navsim_v2/navsim/agents/sawm_jepa/traj_refiner.py#L8) | 8–35 |
 | 图5：有界几何精修 | [future_feedback_refiner.py](navsim_v2/navsim/agents/sawm_jepa/future_feedback_refiner.py#L5) | 5–58 |
 | 图6：反事实时刻/坐标对齐损失 | [losses.py](navsim_v2/navsim/agents/sawm_jepa/losses.py#L6) | 6–23 |
-| 图6：事实、反事实、语义、MTD 联合损失 | [sawm_jepa_agent.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_agent.py#L281) | 281–326 |
+| 图6：事实、反事实、语义、MTD 联合损失 | [sawm_jepa_agent.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_agent.py#L302) | 302–357 |
 | CPU/GPU 重叠：提交仿真 | [sawm_jepa_agent.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_agent.py#L106) | 106–116 |
+| 训练仿真：同场景合并读取与按需指标 | [score_module/compute_navsim_score.py](navsim_v2/navsim/agents/sawm_jepa/score_module/compute_navsim_score.py#L152) | 152–165 |
+| 训练仿真：全部粗候选反事实标签 | [score_module/train_pdm_scorer.py](navsim_v2/navsim/agents/sawm_jepa/score_module/train_pdm_scorer.py#L213) | 213–220 |
+| 训练仿真：合并提交 | [sawm_jepa_agent.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_agent.py#L143) | 143–153 |
+| DataLoader：按帧索引读取 | [streaming_dataset.py](navsim_v2/navsim/agents/sawm_jepa/streaming_dataset.py#L30) | 30–58 |
 | CPU/GPU 重叠：按序回收标签 | [sawm_jepa_agent.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_agent.py#L118) | 118–137 |
-| 图6：分组学习率 | [sawm_jepa_agent.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_agent.py#L336) | 336–343 |
+| 图6：分组学习率 | [sawm_jepa_agent.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_agent.py#L367) | 367–374 |
 | 图7：未来感知双评分 | [score_module/scorer.py](navsim_v2/navsim/agents/sawm_jepa/score_module/scorer.py#L71) | 71–86 |
 | 图7：走廊惊奇度与动态融合 | [surprise_selector.py](navsim_v2/navsim/agents/sawm_jepa/surprise_selector.py#L7) | 7–60 |
 | 全链路、精修重推演、跨帧对齐 | [sawm_jepa_model.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_model.py#L91) | 91–155 |
 | 未来 EMA 目标编码器 | [sawm_jepa_model.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_model.py#L83) | 83–89 |
 | 未来观测/标签/缓存数据接口 | [sawm_jepa_features.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_features.py#L39) | 39–73 |
-| 配置及超参数 | [sawm_jepa_config.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_config.py#L11) | 11–199 |
+| 配置及超参数 | [sawm_jepa_config.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_config.py#L11) | 11–201 |
 | 保留 WADA 的可微 PyTorch 采样 | [bevformer/torch_deformable.py](navsim_v2/navsim/agents/sawm_jepa/bevformer/torch_deformable.py#L9) | 9–21 |
 <!-- CODE_INDEX_END -->
 
@@ -87,7 +98,7 @@
 
 1. `build_cloud_index.py` 使用固定版本 NAVSIM YAML，逐日志建立 token/log/start 索引；不改变原始日志和官方训练/验证划分。
 2. `download_cloud_sensors.py` / `download_front_mirror.py` 只保留索引要求的前视帧，校验归档，检查文件覆盖。原始 JPEG 不重复压缩。
-3. `streaming_dataset.py` 按需读取 JPEG，每个 worker 在内存中缓存少量日志；不创建约 1.95 TB 的 float32 图像缓存，因此本部署无需 3 TB 数据盘。
+3. `streaming_dataset.py` 按需读取原 JPEG；启用逐帧索引时只反序列化需要的 14 帧，未启用时兼容少量整日志 LRU。worker 中限制 OpenCV 线程。两者不创建约 1.95 TB 的 float32 图像缓存，因此本部署无需 3 TB 数据盘。
 4. 前视 RGB 上下各裁剪 28 像素，缩放至 512×256、除以 255；同步变换相机内参。当前输入使用相邻两帧；自车状态保留 4 帧。
 5. 未来 0.5、1、2、3、4 秒的图像对及其标定只进入 targets。冻结 V-JEPA 与 EMA 投影器在 `no_grad` 中生成事实目标，未来观测不进入推理输入。
 6. `relocate_metric_cache.py` 保留作者原始 CSV 备份，生成本机绝对路径索引；训练缓存与锚点目录保持平行命名。粗轨迹和精修轨迹分别获取对应仿真监督。
