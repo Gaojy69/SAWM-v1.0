@@ -45,6 +45,16 @@ def safe_path(root, name):
     return path
 
 
+def extracted_file_present(root, record):
+    path = root / record['path']
+    # Cloud relocation preserves the author's original CSV verbatim here.
+    # Recognize that backup so a container restart does not redownload a 31 GiB
+    # cache just because its runtime index now contains this machine's paths.
+    if not path.is_file() and path.parent.name == 'metadata' and path.suffix == '.csv':
+        path = path.parent.parent / 'original_metadata' / path.name
+    return path.is_file() and path.stat().st_size == record['size']
+
+
 class DataPreparer:
     def __init__(self, args):
         self.args = args
@@ -56,9 +66,13 @@ class DataPreparer:
         self.manifest_dir = self.root / 'manifests'
         self.manifest_dir.mkdir(exist_ok=True)
         self.api = HfApi()
+        self._repo_infos = {}
 
     def hf_asset(self, repo, name, repo_type='dataset'):
-        info = self.api.repo_info(repo, repo_type=repo_type, files_metadata=True)
+        key = (repo, repo_type)
+        if key not in self._repo_infos:
+            self._repo_infos[key] = self.api.repo_info(repo, repo_type=repo_type, files_metadata=True)
+        info = self._repo_infos[key]
         f = next(x for x in info.siblings if x.rfilename == name)
         sha = f.lfs.sha256 if f.lfs else None
         return dict(repo=repo, revision=info.sha, filename=name, size=f.size,
@@ -118,8 +132,7 @@ class DataPreparer:
         report = self.manifest_dir / (key+'.json')
         if report.exists():
             prior = json.loads(report.read_text())
-            if prior.get('complete') and all((self.root/f['path']).is_file() and
-                    (self.root/f['path']).stat().st_size == f['size'] for f in prior['files']):
+            if prior.get('complete') and all(extracted_file_present(self.root, f) for f in prior['files']):
                 print(f'ALREADY_COMPLETE {key}', flush=True)
                 return
         archive = self.download(asset)

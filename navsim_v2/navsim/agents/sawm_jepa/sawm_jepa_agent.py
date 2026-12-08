@@ -103,23 +103,25 @@ class SAWMJEPAAgent(AbstractAgent):
 
         return all_res
 
-    def compute_score(self, targets, proposals, test=True):
+    def submit_scores(self, targets, proposals, test=True):
+        """Submit detached CPU work without waiting; no CUDA tensors enter workers."""
         self._ensure_simulator()
-        if self.training:
-            metric_cache_paths = self.train_metric_cache_paths
-        else:
-            metric_cache_paths = self.test_metric_cache_paths
+        paths = self.train_metric_cache_paths if self.training else self.test_metric_cache_paths
+        tokens = targets['token']
+        if len(tokens) != len(proposals):
+            raise ValueError('One cache token is required per proposal batch element')
+        data_points = [dict(token=paths[token], poses=poses, test=test)
+                       for token, poses in zip(tokens, proposals.detach().float().cpu().numpy())]
+        return [self.persistent_pool.submit(get_scores, data_points[i:i + 2])
+                for i in range(0, len(data_points), 2)]
 
-        target_trajectory = targets["trajectory"]
+    def resolve_scores(self, futures, targets, proposals, test=True):
+        # Preserve submission order: each result must remain aligned to its token.
+        all_res = [item for future in futures for item in future.result()]
+        if len(all_res) != len(proposals):
+            raise RuntimeError('Simulator result count does not match the proposal batch')
+        target_trajectory = targets['trajectory']
         proposals = proposals.detach()
-
-        data_points = [
-            {"token": metric_cache_paths[token], "poses": poses, "test": test}
-            for token, poses in zip(targets["token"], proposals.float().cpu().numpy())
-        ]
-
-        all_res = self.worker_map(data_points)
-
         target_scores = torch.FloatTensor(np.stack([res[0] for res in all_res])).to(proposals.device)
         final_scores = target_scores[:, :, -1]
         best_scores = torch.amax(final_scores, dim=-1)
@@ -133,6 +135,10 @@ class SAWMJEPAAgent(AbstractAgent):
             key_agent_labels = torch.BoolTensor(np.stack([res[2] for res in all_res])).to(proposals.device)
             all_ego_areas = torch.BoolTensor(np.stack([res[3] for res in all_res])).to(proposals.device)
             return final_scores, best_scores, target_scores, key_agent_corners, key_agent_labels, all_ego_areas, scores_index
+
+    def compute_score(self, targets, proposals, test=True):
+        return self.resolve_scores(self.submit_scores(targets, proposals, test),
+                                   targets, proposals, test)
 
     def score_loss(self, pred_logit, agents_state, pred_area_logits, target_scores, gt_states, gt_valid, gt_ego_areas):
         if agents_state is not None:
@@ -273,12 +279,15 @@ class SAWMJEPAAgent(AbstractAgent):
         return trajectory_loss, min_loss, inter_loss, min_loss_list, inter_loss_list
     
     def pad_loss(self, targets, pred, config):
-        fs,best,ts,_,_,_,indices=self.compute_score(targets,pred['proposals'],test=False)
-        traj,min_loss,inter,_,_=self.trajectory_loss_anchors(pred['proposal_list'],targets['trajectory'],config,indices)
-        score=F.binary_cross_entropy_with_logits(pred['pred_logit'],ts[...,-6:])
-        # Probe supervision uses COARSE candidate simulations, not refined labels.
-        _,_,_,corners,valid,areas,_=self.compute_score(targets,pred['coarse_proposals'],test=False)
-        cf_l1,cf_ce,cf_area=counterfactual_loss(pred['cf_col'],pred['cf_area'],corners,valid,areas,pred['coarse_proposals'])
+        # Both candidate sets retain independent simulations and normalization.
+        # Submit before GPU target encoding so CPU work overlaps useful CUDA work.
+        pending = None
+        if config.overlap_simulation:
+            pending = (self.submit_scores(targets, pred['proposals'], test=False),
+                       self.submit_scores(targets, pred['coarse_proposals'], test=False))
+        else:
+            final_result = self.compute_score(targets, pred['proposals'], test=False)
+            coarse_result = self.compute_score(targets, pred['coarse_proposals'], test=False)
         zero=pred['z_bev'].sum()*0
         fact=zero
         if config.fact_loss_weight:
@@ -303,6 +312,16 @@ class SAWMJEPAAgent(AbstractAgent):
             teacher,known=semantic_consistency_targets(pred['proposals'],targets['semantic_intent'])
             per_sample=F.binary_cross_entropy_with_logits(pred['sem_score_logit'],teacher,reduction='none').mean(1)
             sem_score=(per_sample*known).sum()/known.sum().clamp_min(1)
+        if pending is not None:
+            final_result = self.resolve_scores(pending[0], targets, pred['proposals'], test=False)
+            coarse_result = self.resolve_scores(pending[1], targets, pred['coarse_proposals'], test=False)
+        _, _, ts, _, _, _, indices = final_result
+        _, _, _, corners, valid, areas, _ = coarse_result
+        traj, _, _, _, _ = self.trajectory_loss_anchors(
+            pred['proposal_list'], targets['trajectory'], config, indices)
+        score = F.binary_cross_entropy_with_logits(pred['pred_logit'], ts[..., -6:])
+        cf_l1, cf_ce, cf_area = counterfactual_loss(
+            pred['cf_col'], pred['cf_area'], corners, valid, areas, pred['coarse_proposals'])
         loss=config.trajectory_weight*traj+config.final_score_weight*score+config.fact_loss_weight*fact+config.cf_col_ce_weight*cf_ce+config.cf_col_l1_weight*cf_l1+config.cf_area_weight*cf_area+config.sem_anchor_weight*sem+config.sem_score_weight*sem_score
         return dict(loss=loss,trajectory_loss=traj,score_loss=score,fact_loss=fact,cf_ce=cf_ce,cf_l1=cf_l1,cf_area=cf_area,sem_loss=sem,sem_score_loss=sem_score)
 
@@ -326,8 +345,17 @@ class SAWMJEPAAgent(AbstractAgent):
     def get_training_callbacks(self):
         from pytorch_lightning import Callback
         class UpdateTarget(Callback):
+            def __init__(self):
+                self.last_optimizer_step = None
+
+            def on_train_start(self, trainer, pl_module):
+                self.last_optimizer_step = trainer.global_step
+
             def on_train_batch_end(self,trainer,pl_module,outputs,batch,batch_idx):
-                pl_module.agent._pad_model.update_target()
+                # Gradient accumulation must not accelerate the target EMA.
+                if trainer.global_step != self.last_optimizer_step:
+                    pl_module.agent._pad_model.update_target()
+                    self.last_optimizer_step = trainer.global_step
         return [UpdateTarget()]
 
     def __getstate__(self):

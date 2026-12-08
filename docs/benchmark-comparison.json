@@ -1,0 +1,26 @@
+[
+  {
+    "name": "b16",
+    "batch_per_gpu": 16,
+    "simulator_workers_per_gpu": 4,
+    "samples_per_second": 4.404267028232022,
+    "peak_gpu_memory_gib": 11.24609375,
+    "exit_code": 0
+  },
+  {
+    "name": "b32",
+    "batch_per_gpu": 32,
+    "simulator_workers_per_gpu": 4,
+    "samples_per_second": 4.843719643039472,
+    "peak_gpu_memory_gib": 20.57421875,
+    "exit_code": 0
+  },
+  {
+    "name": "b32-sim6",
+    "batch_per_gpu": 32,
+    "simulator_workers_per_gpu": 6,
+    "samples_per_second": 5.525925331347153,
+    "peak_gpu_memory_gib": 20.57421875,
+    "exit_code": 0
+  }
+]

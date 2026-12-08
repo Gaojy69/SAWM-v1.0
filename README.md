@@ -1,14 +1,26 @@
 # SAWM-JEPA：语义–动作联合世界模型
 
-在 [Drive-JEPA](https://github.com/linhanwang/Drive-JEPA) 提交 `548bb8215e3aae18e162a0f12f1ba83b4d3eb57e` 上实现。设计依据为用户提供的图3–图7及开发文档。原始 `drive_jepa_perception_based` 目录保留不动，原 README 在 [README.Drive-JEPA.md](README.Drive-JEPA.md)。论文：[Drive-JEPA](https://arxiv.org/abs/2601.22032)、[ActWorld-JEPA](https://arxiv.org/abs/2611.16579)。本文的性能描述仅限实测，不将设计假设当作已验证的研究结论。
+基于 [Drive-JEPA](https://github.com/linhanwang/Drive-JEPA) 提交 `548bb8215e3aae18e162a0f12f1ba83b4d3eb57e` 实现图3–图7及开发文档中的 SAWM。原 `drive_jepa_perception_based` 保留，原说明见 [README.Drive-JEPA.md](README.Drive-JEPA.md)；此前实验室部署状态存档于 [README.lab-20261207.md](README.lab-20261207.md)。
 
-## 部署与验收状态
+## 云端部署与训练状态（2026-12-08）
 
-- 服务器工程：`liulk@172.25.73.16:/home/liulk/gaojy/SAWM`。
-- 环境：`.venv-sawm`，Python 3.10 / PyTorch 2.7.1+cu118 / Transformers 4.51.3 / PEFT 0.15.2 / MMCV 1.7.2。服务器为节约磁盘，通过 `.pth` 只读复用已有 PyTorch 及部分依赖；新增依赖均装在 SAWM 环境。移动或删除被复用环境会影响运行；移植时用 `scripts/sawm/setup.sh` 全新安装。
-- 环境记录、测试输出、官方权重冒烟测试与基准结果均在 `reports/`。`pip check` 已通过；11 项测试通过，包含半秒缓存消费和跨路线重置；完整官方权重联合冒烟测试验证了事实损失到 LoRA 的非零梯度。官方权重均已下载完成。
-- **尚未执行真实 NAVSIM 训练和 benchmark**：基础地图、筛选后的场景日志、anchor score index 和测试 metric cache 已下载；仍缺相机图像、训练 metric cache、人工抽检的语义标签，尚未完成真实数据预处理。测试中合成输入、缩小的随机 Qwen 架构、替代编码器/仿真器均明确标注。官方权重冒烟测试也使用合成图像，不能证明真实规划效果。
-- 不承诺附件中的 15–25 ms、显存估计、超越 baseline 或消除 OOD 等性能结论。必须实际训练、消融和计时后确认。
+- 工程：`/hy-tmp/SAWM-v1.0`；数据：`/hy-tmp/sawm-data`；训练日志：`/hy-tmp/sawm-runs/stage1-full`。
+- 独立环境：Python 3.10.22、PyTorch 2.7.1+cu118、torchvision 0.22.1、Transformers 4.51.3、PEFT 0.15.2、Lightning 2.2.1、NumPy 1.26.4、MMCV 1.7.2。
+- 已完成原 11 项核心测试、EMA 梯度累积与多样本验证指标两个回归测试、双卡 NCCL/BF16 测试，以及每卡 batch 4 和 16 的四步真实数据训练/验证/检查点测试。调试检查点权重有限，171 组参数均有非零 Adam 动量。
+- **Stage 1 首轮已完成**：2×RTX 3090，BF16，每卡 batch 16、全局 batch 32、梯度累积 1、学习率 `1e-4`（图像投影组 `1e-5`），先运行 1 个完整 epoch。保留粗/精轨迹 MTD、物理评分、事实与反事实损失。冻结 V-JEPA 主干，训练约 9.8M 参数。完成 2,659 个优化步，耗时约 5.67 小时（分配 GPU hours 约 11.34），检查点参数及 Adam 状态有限。验证 score 约 0.80654，仅为内部验证指标，不是正式 navtest 结果。
+- 全量 navtrain 与 navtest 均已下载并通过覆盖审计，缺失项为 0。完成清单见 `sawm-data/manifests/training_ready.json` 与 `evaluation_ready.json`。
+- Stage 2 尚未启动：3B 在线语义模型及 7B 离线教师权重已下载；语义标签还需离线生成、抽检，再用 Stage 1 检查点启动语义联合训练。当前启动验证不代表已完成收敛、消融或正式 benchmark。
+
+原始开发文档：[SAWM-development-original.md](docs/SAWM-development-original.md)。云端安装、来源、预处理、调试和日志细节：[CLOUD_TRAINING.md](docs/CLOUD_TRAINING.md)。首轮结果见 [Stage 1 检查报告](docs/STAGE1_REVIEW.md)。
+
+## 2026-12-08 性能更新与实验室迁移
+
+- 新训练默认每卡 batch **32**，两卡全局 batch **64**；每个 rank 的仿真进程数 **6**、DataLoader workers **2**。保持 AdamW 与原学习率，未进行 Muon 实验。Stage 2 的 VLM 会增加显存，不能直接沿用 Stage 1 的 batch 保证。
+- 将两组候选的 CPU 仿真提前提交，与 GPU 未来目标编码及事实动力学损失重叠；候选组独立打分、结果按提交顺序回收。`--no-overlap-simulation` 可恢复同步调度。
+- EMA 默认按全局 batch 调整：`0.996 ** (global_batch / 32)`，全局 64 时为 `0.992016`；可用 `--target-ema` 显式指定。
+- 已有双卡短测支持 batch 32 / 仿真进程 6：峰值分配约 20.57 GiB/卡，约 5.526 scenes/s；旧 batch 16 / 仿真进程 4 约 4.404 scenes/s。**这些数值来自本次重叠改造前**，不能作为重叠改造的实测收益。新调度通过 CPU 回归测试，当前云实例无可见 GPU，待恢复 GPU 后复测显存与吞吐。
+- 实验室工程目标路径 `/home/liulk/gaojy/SAWM`，数据沿用 `/data/liulk/gaojy/SAWM`。数据从云端已审计版本直接传输，包含官方全量 navtrain/navtest 场景的前视相机、地图、场景日志、训练/测试 metric cache 和多模态锚点监督；不含 LiDAR 或其余相机。语义标签仍需后续离线生成。
+- 训练入口已支持环境变量 `SAWM_DATA_ROOT` 和 `SAWM_RUN_DIR`，迁移后须重建 metric cache CSV 中的绝对路径。传输与校验方法见 [LAB_SYNC.md](docs/LAB_SYNC.md)，本次优化和测试边界见 [PERFORMANCE.md](docs/PERFORMANCE.md)。
 
 ## 创新模块与精确代码行号
 
@@ -25,14 +37,16 @@
 | 图5：WADA 语义调制 | [traj_refiner.py](navsim_v2/navsim/agents/sawm_jepa/traj_refiner.py#L8) | 8–35 |
 | 图5：有界几何精修 | [future_feedback_refiner.py](navsim_v2/navsim/agents/sawm_jepa/future_feedback_refiner.py#L5) | 5–58 |
 | 图6：反事实时刻/坐标对齐损失 | [losses.py](navsim_v2/navsim/agents/sawm_jepa/losses.py#L6) | 6–23 |
-| 图6：事实、反事实、语义、MTD 联合损失 | [sawm_jepa_agent.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_agent.py#L275) | 275–307 |
-| 图6：分组学习率 | [sawm_jepa_agent.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_agent.py#L317) | 317–324 |
+| 图6：事实、反事实、语义、MTD 联合损失 | [sawm_jepa_agent.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_agent.py#L281) | 281–326 |
+| CPU/GPU 重叠：提交仿真 | [sawm_jepa_agent.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_agent.py#L106) | 106–116 |
+| CPU/GPU 重叠：按序回收标签 | [sawm_jepa_agent.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_agent.py#L118) | 118–137 |
+| 图6：分组学习率 | [sawm_jepa_agent.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_agent.py#L336) | 336–343 |
 | 图7：未来感知双评分 | [score_module/scorer.py](navsim_v2/navsim/agents/sawm_jepa/score_module/scorer.py#L71) | 71–86 |
 | 图7：走廊惊奇度与动态融合 | [surprise_selector.py](navsim_v2/navsim/agents/sawm_jepa/surprise_selector.py#L7) | 7–60 |
 | 全链路、精修重推演、跨帧对齐 | [sawm_jepa_model.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_model.py#L91) | 91–155 |
 | 未来 EMA 目标编码器 | [sawm_jepa_model.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_model.py#L83) | 83–89 |
 | 未来观测/标签/缓存数据接口 | [sawm_jepa_features.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_features.py#L39) | 39–73 |
-| 配置及超参数 | [sawm_jepa_config.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_config.py#L11) | 11–198 |
+| 配置及超参数 | [sawm_jepa_config.py](navsim_v2/navsim/agents/sawm_jepa/sawm_jepa_config.py#L11) | 11–199 |
 | 保留 WADA 的可微 PyTorch 采样 | [bevformer/torch_deformable.py](navsim_v2/navsim/agents/sawm_jepa/bevformer/torch_deformable.py#L9) | 9–21 |
 <!-- CODE_INDEX_END -->
 
@@ -50,151 +64,67 @@
 10. **惊奇度**：密集轨迹走廊中的 Top-K 误差，使用更新前的历史均值/方差归一化，再更新统计量。只在单条连续路线、有时间戳和实际全局位姿时使用历史缓存，并进行预测/实际自车系对齐。支持 NAVSIM 的 0.5 秒观测间隔及 1–4 秒整数间隔；其他间隔、乱序或不同路线重置。额外半秒预测共享世界模型并注入时长条件，训练目标含 0.5 秒观测的事实损失（权重为主事实项的 0.25），主四步预测保持不变。每条新 route 调用 `reset_episode()`。
 11. **兼容性**：保留 WADA 算法与权重结构，变形采样改用可微 PyTorch 实现，避免旧 `mmcv-full` ABI 与新 PyTorch 冲突。可能慢于专用 CUDA kernel；需部署计时。仅冻结 V-JEPA ViT 主干，1024→256 投影继续训练，并维护它的 EMA 副本用于未来目标。可用 warm-start 导入 Drive-JEPA planner 权重。
 
-## 数据与权重
+## 数据集是什么、包含什么
 
-`exp/Drive-JEPA-cache/vitl_merge_3dataset_e50.pt` 为官方 V-JEPA 权重；`weights/Qwen2.5-VL-3B-Instruct/` 为官方 Qwen 权重。下载脚本 `scripts/sawm/download_weights.py` 只下载这两个模型，不下载整个 NAVSIM 数据集。训练还需：
+使用 **nuPlan 派生的 OpenScene v1.1 数据，按 NAVSIM v2 的标准场景划分训练与评测**。NAVSIM 提供划分、数据接口及非反应式仿真评测；OpenScene 提供 2 Hz 日志与传感器文件。
 
-- `OPENSCENE_DATA_ROOT`、`NUPLAN_MAPS_ROOT` 下的 NAVSIM 数据/地图，以及有效的 `NAVSIM_EXP_ROOT`。
-- `SAWM_METRIC_CACHE_PATH` 指向 `train_metric_cache_v2_pruned`。原仿真代码通过将此路径中的目录名替换为 `anchors_scores_index_v2` 查找 `.npy` 锚点标签，请保持官方目录命名并修正 metadata CSV 中的绝对路径。
-- 仓库已含 `navsim_v2/data/8192.npy`；新缓存使用 `sawm_feature_v1`、`sawm_target_v1` / `sawm_target_v1_sem`，不要直接复用原版 `pad_feature` 缓存。
-- 特征包含 `L_t` 文本。NAVSIM 原始输入无自由文本时保留导航 command vector，不猜测四维命令的类别顺序；可在闭环输入的 `instruction` 或 `features['L_t']` 提供真实自然语言导航。
-- Stage 2 语义标签为 `<token>.npz`：`sem_attr_labels` 是长度 16 的 `[0,1]` 数组，`semantic_intent` 是整数 `-1/0/1/2/3`。16 属性顺序见 `scripts/sawm/label_semantics.py` 的 `ATTRS`。该脚本用离线 7B 模型生成候选标签，生成文本只发生在离线阶段；上线训练前需人工抽检，不把模型标签当成人工真值。
+| 内容 | 本次用途 |
+|---|---|
+| 前视 CAM_F0 原始 JPEG | 当前/历史视觉输入与未来事实监督；其他相机及 LiDAR 不作为本 SAWM 的输入 |
+| 场景日志 | 自车位姿、速度、加速度、导航命令、对象类别/框、轨迹、交通灯、标定与文件索引 |
+| nuPlan 地图 | 车道、路口、路线和可行驶区域 |
+| `train_metric_cache_v2_pruned` | 对全部候选轨迹进行 log-replay 仿真，生成物理评分及反事实监督 |
+| `anchors_scores_index_v2` 与仓库 `8192.npy` | MTD 多模态轨迹锚点监督 |
+| `metric_cache_v2` | 独立 navtest 评测用缓存 |
 
-## 数据集内容、下载状态与预处理
+官方 navtrain 配置的 **103,288 个 token** 全部保留：训练 **85,109**、验证 **18,179**，按官方 log 分组，避免重叠帧随机拆分造成泄漏。去重后加载 **264,502 张前视图像**，实际大小 **53,830,270,977 字节（约 50.1 GiB）**；103,288 份训练仿真缓存及锚点索引均覆盖，无缺失。navtest 为 **12,146 个场景**，当前 14 帧加载契约对应 **30,635 张图像**。测试图像大小为 6,114,373,648 字节（约 5.69 GiB），12,146 份测试仿真缓存全部覆盖。完整记录见数据目录 `manifests/training_ready.json` 与 `evaluation_ready.json`。
 
-### 当前状态：下载已暂停（2026-12-07，Asia/Shanghai）
+训练图像采用固定版本的 [前视重打包镜像](https://huggingface.co/datasets/WeiXiCZ/navsim-trainval-full-front) 与 **12 个官方 OpenScene 补充分片**组合。镜像不是官方发布源，覆盖 248,775 张必需图像；其余 15,727 张从官方分片补齐。分卷 SHA-256 校验通过；完整提取中有 **18,737 张重合图像与已下载官方文件的 SHA-256 一致**。不替换官方日志/地图，不使用镜像的预处理代码。数据 revision、清单、校验值和实际来源详见部署文档及 `sawm-data/manifests/`。
 
-按用户要求停止后续下载，核实没有 `prepare_data.py` 下载进程运行。数据落盘于 **`/data/liulk/gaojy/SAWM`**，不在内存盘；本轮已完成文件逻辑大小合计约 **18.18 GiB**。临时压缩包经过 SHA-256 校验和解压后已清除，`/dev/shm/liulk-gaojy-sawm-download` 为空。数据盘最后核查约剩 **52 GiB**，这是共享磁盘的即时值，后续可能变化。
+这些原生标注不等于完整的施工/交警/特殊车辆行为语义或自然语言指令。Stage 2 的语义先验来自预训练 Qwen；`label_semantics.py` 使用离线 7B 生成 16 维属性及 `semantic_intent` 候选标签，再抽检。不能把模型生成标签当作人工真值，也不能仅凭下载数据宣称已完成语义监督。
 
-| 已完成内容 | 文件数 | 解压后逻辑大小 | 用途 |
-|---|---:|---:|---|
-| nuPlan 地图 | 7 | 1.329 GiB | 车道、路口、可行驶区域等地图查询 |
-| navtrain 对应训练/验证日志 | 1,192 | 12.266 GiB | 场景状态、标注、轨迹和传感器标定/文件索引 |
-| navtest 对应测试日志 | 136 | 0.929 GiB | 独立测试场景的状态与标注 |
-| `anchors_scores_index_v2` | 103,288 | 0.141 GiB | 每个场景可用于 MTD 的轨迹锚点索引 |
-| `metric_cache_v2` | 12,152 | 3.516 GiB | 测试仿真缓存及 metadata；文件数包含辅助文件，不等于场景数 |
+## 如何预处理与读取
 
-**尚未下载**：训练/测试相机图像、`train_metric_cache_v2_pruned`（官方 tar 为 33,455,616,000 字节）、NAVSIM v2 两阶段评测的额外合成场景/传感器文件；**尚未生成**：SAWM feature/target 缓存、未来特征缓存和经过抽检的语义标签。因此目前不能声称数据已满足完整训练或正式 benchmark。没有启动真实训练。
+1. `build_cloud_index.py` 使用固定版本 NAVSIM YAML，逐日志建立 token/log/start 索引；不改变原始日志和官方训练/验证划分。
+2. `download_cloud_sensors.py` / `download_front_mirror.py` 只保留索引要求的前视帧，校验归档，检查文件覆盖。原始 JPEG 不重复压缩。
+3. `streaming_dataset.py` 按需读取 JPEG，每个 worker 在内存中缓存少量日志；不创建约 1.95 TB 的 float32 图像缓存，因此本部署无需 3 TB 数据盘。
+4. 前视 RGB 上下各裁剪 28 像素，缩放至 512×256、除以 255；同步变换相机内参。当前输入使用相邻两帧；自车状态保留 4 帧。
+5. 未来 0.5、1、2、3、4 秒的图像对及其标定只进入 targets。冻结 V-JEPA 与 EMA 投影器在 `no_grad` 中生成事实目标，未来观测不进入推理输入。
+6. `relocate_metric_cache.py` 保留作者原始 CSV 备份，生成本机绝对路径索引；训练缓存与锚点目录保持平行命名。粗轨迹和精修轨迹分别获取对应仿真监督。
+7. `audit_cloud_data.py` 审计全部必需图像、仿真缓存和锚点；正式训练入口还核验场景索引的 SHA-256，防止把子集误当全量实验。
 
-完整来源、固定仓库 revision、压缩包 SHA-256、输出文件路径与字节数保存在服务器 `manifests/*.json`；摘要见 `reports/dataset-status.json`，过程见 `reports/download-data-foundation.log`。日志仅保留当前代码 `navtrain`/`navtest` 配置引用的 log 文件，未修改这些文件内容。图像尚未下载或缩放。
+可选冻结未来特征缓存仍保留，但当前云端使用在线目标编码。NAVSIM v2 两阶段合成评测、WOD-E2E 与 Bench2Drive/CARLA 尚未在本次 Stage 1 中运行，不能把本训练启动当成这些基准的完成。
 
-地图因原下载脚本使用的 S3 区域域名连接重置，实际来自 [pengxiang/nuplan_maps 镜像](https://huggingface.co/datasets/pengxiang/nuplan_maps)，已按该镜像发布的 SHA-256 校验；这不等同于完成与原站文件的独立逐字节比对。后续发现原站 `motional-nuplan.s3.amazonaws.com` 域名可以访问，但暂停后没有再次下载。OpenScene 的标注来自 [OpenDriveLab/OpenScene](https://huggingface.co/datasets/OpenDriveLab/OpenScene)，仿真缓存来自 [LinhanWang/Drive-JEPA](https://huggingface.co/datasets/LinhanWang/Drive-JEPA)。数据许可应遵循原始 nuPlan/OpenScene 条款；OpenScene 仓库声明 CC BY-NC-SA 4.0。
+## 运行与日志
 
-### 标准划分与“精简下载”的含义
+环境复现：`bash scripts/sawm/cloud_setup.sh`。数据恢复：`bash scripts/sawm/cloud_combined_data.sh`；此脚本仅准备数据，不自动重复启动正式训练。完整依赖冻结清单位于服务器 `/hy-tmp/sawm-runs/setup/requirements-resolved.txt`。
 
-OpenScene 将 nuPlan 数据整理为 2 Hz 的日志和独立传感器文件。`trainval`/`test` 是原始数据划分；NAVSIM 用场景过滤器从中定义标准 `navtrain`/`navtest`。当前固定版本配置列出 **103,288 个 navtrain token** 和 **12,146 个 navtest token**。navtrain 内部还由官方 log 列表划分训练与验证；测试集不能用于训练或选择超参数。
-
-[NAVSIM 官方说明](https://github.com/autonomousvision/navsim/blob/main/docs/splits.md)给出的完整 trainval 传感器规模超过 2 TB，标准 navtrain 所需传感器约 445 GB（含历史帧），不含历史约 300 GB。这些是官方全传感器规模，**不是前视 SAWM 的精确空间估算**。精简包去除标准 navtrain 不需要的传感器帧，仍可覆盖标准训练场景；它不是随机抽取少量训练样本。只保留 SAWM 使用的前视相机还能减少落盘量，但也必须验证全部目标 token 的时间覆盖，不能按相机数量简单平分估算。
-
-[Drive-JEPA 论文 §4.1](https://arxiv.org/html/2601.22032v1#S4.SS1)报告在约 103k/12k 的 Navtrain/Navtest 上训练和评测，而非整个 OpenScene trainval。另一个独立阶段是 §3.2 的编码器视频预训练，使用 CoVLA、DrivingDojo、OpenScene 筛选的约 208 小时视频；本项目已下载官方编码器权重，当前没有重做这一预训练。
-
-固定版本的 `download/download_navtrain.sh` 中 metadata 下载被注释，current 循环为 `{2..4}`，history 为 `{1..4}`，单独从空目录执行会漏掉 current 第 1 分片。不能据此推断论文仅用了部分标准训练集。恢复下载时应以官方完整清单和 token/文件覆盖检查为准。SAWM 的事实损失需要未来图像，而 current/history 包不保证包含所有未来观测；未来轨迹坐标标签也不能替代未来图像。
-
-### 完整 SAWM 训练的容量核算（2026-12-07，只读审计）
-
-核查现有全部日志与固定版本场景过滤器后，103,288 个 navtrain token 均找到；其中训练 85,109、验证 18,179。按当前 `cam_f0=True` 和 4 历史 + 10 未来帧的 loader，去重后需要 **264,502 张前视 JPEG**。模型真正使用的时间步对应 226,176 张去重图片，但当前加载器还会读取其余帧，因此不能直接按较小数下载。详细核算见 [dataset-capacity-audit.json](reports/dataset-capacity-audit.json)。审计没有下载图像或恢复下载任务。
-
-**数据本体与训练缓存分开计量，以下 GB/TB 为十进制，GiB 为二进制。**
-
-| 项目 | 已知值或计算值 | 确定性 |
-|---|---:|---|
-| 训练日志、地图、锚点索引 | 约 14.75 GB | 已落盘文件逻辑大小 |
-| 训练 metric cache | 官方 tar 33.456 GB；按约 33.5 GB 预算 | 已核查官方元数据；尚未解压，tar 含封装开销 |
-| 必需前视图像，含未来帧 | 264,502 张 | 按现有加载器逐日志去重计数 |
-| 每张 JPEG 平均 100 / 150 / 200 / 300 kB 时的图像总量 | 26.45 / 39.68 / 52.90 / 79.35 GB | 假设敏感性计算，**并未测得平均 JPEG 大小** |
-| 上述四种 JPEG 假设下的原始训练数据总量 | 约 74.65 / 87.88 / 101.10 / 127.56 GB | 含约 48.20 GB 固定部分，不含预处理缓存 |
-| 当前 float32 输入 + 未来图像缓存 | 未压缩 **1,949.50 GB = 1,815.61 GiB** | 由 103,288 × 12 × 3 × 256 × 512 × 4 字节精确计算 |
-| 可选未来特征 FP16 缓存 | 仅未来特征未压缩 **541.53 GB = 504.34 GiB** | 尚须输入缓存；不是 541.53 GB 就包含全部数据 |
-
-当前默认 `train.sh` 使用全量 feature/target 缓存。每场景的 12 张张量图像来自 2 张输入及 5 对未来目标，跨场景重复存储；实际 `.gz` 使用 gzip level 1，最终落盘会因图像内容而变小，但没有真实图像缓存测量，不能声称已确认某个压缩率。Stage 1/Stage 2 target 缓存若同时保留还会重复储存未来图像。可选特征转换过程也可能同时存在原 target、NPZ 和重建 target 三份数据，应另算峰值。
-
-**容量规划：**如果精确筛选必需前视帧，原始训练数据可以暂按 **150–200 GB** 预算，包含对上述情景的余量；这不是已验证上限，尚需 JPEG 文件大小核验。沿用当前 float32 图像缓存路线，建议准备约 **3 TB 可用空间**，作为一个训练缓存版本、必需原始数据、分片临时空间和训练输出的保守预算；3 TB 不是数据集固有大小或已经测得的最低需求。该预算不包括同时保留两个完整 stage target 缓存或全部特征转换中间副本，也不覆盖未另行核算的两阶段合成评测数据。
-
-目前 `prepare_data.py` 的 sensors 阶段只筛选 `CAM_F0`，会保留所选分片中无关时刻的前视图。要采用上述“264,502 张”的精简预算，还须先增加 token/时间步级文件筛选；这次容量审计没有修改模型或下载器。未来可用 JPEG 按需读取、共享帧索引或 uint8 缓存降低额外存储，不能直接把未实施的优化当作当前能力。当前数据盘约余 52 GiB，下载继续暂停。
-
-### 数据包含什么，分别用于什么
-
-- **场景日志 `.pkl`**：有时间顺序的帧，包含 token、车辆位姿/速度/加速度、导航 command、道路路径信息、动态目标标注、交通灯信息，以及相机内外参与图像路径。日志本身不包含 JPEG 像素。
-- **传感器文件**：OpenScene 提供多相机图像和 LiDAR；当前 SAWM 只读取 `CAM_F0`。每个训练样本需要当前/历史前视图，以及构造未来目标所需的连续前视帧。
-- **地图**：nuPlan 地图版本目录及 JSON 索引；压缩包名为 `nuplan-maps-v1.1.zip`，解压根目录及 devkit 环境变量仍为 `nuplan-maps-v1.0`。
-- **metric cache / anchor index**：仿真环境状态、参考轨迹、道路与周边车辆等缓存用于计算候选轨迹物理分；锚点索引用于多模态轨迹蒸馏。这些不是直接输入模型的图像特征，也不是所有任意候选轨迹预先生成好的反事实标签。
-- **SAWM 派生监督**：专家执行轨迹对应未来观测用于事实预测；32 路候选的碰撞/道路监督由仿真器按当前候选在线计算；语义标签须另外离线生成并抽检。OpenScene 不直接提供本方案定义的 16 属性标签或完整自然语言导航指令。
-
-### 目录与预处理流程
-
-当前真实目录（缺失项用注释标注，不能据此认为已经存在）：
-
-```text
-/data/liulk/gaojy/SAWM/
-├── maps/
-├── navsim_logs/
-│   ├── trainval/                  # 1,192 个所需日志
-│   └── test/                      # 136 个所需日志
-├── Drive-JEPA-cache/
-│   ├── anchors_scores_index_v2/
-│   └── metric_cache_v2/
-├── manifests/                     # 每个压缩包的来源和校验清单
-# sensor_blobs/{trainval,test}/     # 待下载前视图像（含所需未来帧）
-# Drive-JEPA-cache/train_metric_cache_v2_pruned/  # 待下载
-# sawm_cache/ semantic_labels/ future_features/ # 尚未生成
-```
-
-后续恢复数据准备时按以下顺序执行；目前只完成下载清单中的基础文件校验，尚未执行后续缓存/训练。
-
-1. **覆盖检查与分组**：以固定仓库的场景过滤 YAML 为准，核对所有 token 的日志、相机文件、metric cache 和 anchor index。用官方 log 级训练/验证划分，不能随机拆分重叠帧造成泄漏。当前 loader 默认加载 4 个历史帧及过滤器指定的未来帧，必须满足实际 loader 的文件读取需求；不仅检查当前一张图。
-2. **图像与标定**：`sawm_jepa_features.py::front_image` 将 RGB 图像上下各裁 28 像素，缩放到 512×256，转成 CHW float32 并除以 255；同一裁剪/缩放仿射变换同步作用于相机投影矩阵。编码器内部再进行 ImageNet 均值/标准差归一化。保留原始图像，避免提前缩放后重复裁剪或使用错误内参。
-3. **输入与轨迹**：当前及前一帧形成视觉输入，历史自车状态和导航向量形成辅助输入；专家轨迹为未来 4 秒的 8 个 `(x,y,yaw)`，间隔 0.5 秒。无自定义自然语言指令时，`L_t` 保存原始导航向量文本。
-4. **未来事实目标**：target builder 在 `[0.5,1,2,3,4]` 秒取前一帧与该帧的图像对，输出 `future_camera_pairs`（单样本 `5×2×3×256×512`）和对应投影矩阵。训练中通过无梯度目标编码器得到监督。未来像素只进入 targets，不进入在线推理 features。
-5. **可选冻结特征缓存**：先生成原始 target 缓存，再用 `scripts/sawm/cache_future_features.py` 转为 `5×1024×16×32` 的 FP16 特征及标定。训练时仍用 EMA 投影器计算 BEV 目标，不能缓存会变化的 BEV 潜状态。仅特征未压缩就约 5 MiB/样本，103,288 样本约 504 GiB，实际 NPZ 压缩率需实测；因此缓存并不必然比原始 JPEG 节省空间。
-6. **仿真缓存重定位**：修正 `metadata/*.csv` 中原作者的绝对路径为本机路径，保留 `train_metric_cache_v2_pruned` 与 `anchors_scores_index_v2` 的平行目录名称，以满足原评分代码的路径替换逻辑。测试缓存和训练缓存分开；当前仅下载，尚未重定位和验收模拟器。
-7. **离线语义标签**：准备 `token,image,instruction` JSONL，运行 `scripts/sawm/label_semantics.py` 离线 7B 教师生成 `<token>.npz`，包含长度 16 的 `sem_attr_labels` 和 `semantic_intent`（`-1/0/1/2/3`）。输出 JSON 的 `reviewed=False` 代表未抽检；标签是伪标签，不是人工真值。当前 7B 教师、标签及人工抽检均未完成。
-8. **缓存与验收**：`cache.sh` 生成 `sawm_feature_v1` 和 `sawm_target_v1`；Stage 2 使用 `sawm_target_v1_sem`。先验收一个真实样本的读取、投影、损失与反向传播，再做全量缓存。完成后才运行训练/评测。NAVSIM v2 两阶段基准还需与固定代码版本匹配的合成场景和传感器，普通 navtest 不能自动等同于完整两阶段基准。
-
-数据准备恢复后，可在激活脚本之前设置真实数据路径；这些环境变量只设置路径，不会启动下载：
+当前训练已经在运行，请勿重复启动。新任务或恢复训练可使用：
 
 ```bash
-export OPENSCENE_DATA_ROOT=/data/liulk/gaojy/SAWM
-export NUPLAN_MAPS_ROOT="$OPENSCENE_DATA_ROOT/maps"
-source /home/liulk/gaojy/SAWM/scripts/sawm/activate.sh
-# train_metric_cache_v2_pruned 下载并重定位后再设置：
-# export SAWM_METRIC_CACHE_PATH="$OPENSCENE_DATA_ROOT/Drive-JEPA-cache/train_metric_cache_v2_pruned"
+cd /hy-tmp/SAWM-v1.0
+# 示例：从已存在的第 10 步检查点恢复中断的首轮训练。
+# 若 last.ckpt 已生成，应使用它恢复较新的进度。
+SAWM_RUN_DIR=/hy-tmp/sawm-runs/stage1-next \
+  bash scripts/sawm/cloud_train.sh --batch-size 16 --accumulate 1 --epochs 1 \
+  --resume /hy-tmp/sawm-runs/stage1-full/checkpoints/startup.ckpt
 ```
 
-`scripts/sawm/prepare_data.py` 提供分阶段下载、固定 HF revision、断点续传、压缩包 SHA-256 校验、安全路径检查、原文件选择性解压和默认 12 GiB 数据盘余量保护。`foundation` 阶段只准备上表的基础文件；`sensors`/训练 `cache` 阶段尚未运行。脚本不自动运行，也没有设置恢复任务；现按用户要求暂停后续下载。
+`--epochs` 是包括已完成轮次在内的总轮数。首轮完成后要继续第二轮，应从 `final.ckpt` 恢复并传入 `--epochs 2`。训练入口保留原实现的 `drop_last=True`，每卡每轮最后不足一个 batch 的样本会舍弃；完整场景索引未缩减。
 
-## 使用
+| 文件（相对当前 run 目录） | 内容 |
+|---|---|
+| `train.log` | 控制台、异常和训练健康状态 |
+| `metrics/0/metrics.csv` | 各项损失、学习率和验证指标 |
+| `rank0-training.jsonl` / `rank1-training.jsonl` | 每卡步数、梯度范数、显存及 PyTorch 分配峰值 |
+| `gpu.csv` | 每 5 秒记录显存、GPU/显存利用率、温度、功率 |
+| `resource-summary.json` | 平均/采样峰值利用率、显存峰值、累计 GPU hours |
+| `checkpoints/startup.ckpt` | 第 10 个优化器步的可恢复检查点 |
+| `checkpoints/last.ckpt`、`best-*.ckpt`、`final.ckpt` | 每 100 步的最近状态、最佳验证模型、完成后的最终状态 |
+| `run-config.json`、`command.json`、`source-index.json` | 运行参数、命令和精确场景索引 |
 
-```bash
-cd /home/liulk/gaojy/SAWM
-source scripts/sawm/activate.sh  # 切到 navsim_v2；不修改 .bashrc
-export CUDA_VISIBLE_DEVICES=1  # 运行前自行确认空闲 GPU
-export WANDB_MODE=offline
-```
+GPU hours 定义为任务墙钟小时×2 张 GPU（含任务启动/验证，不含此前下载/环境配置）；另记录采样利用率积分 `busy_gpu_hours`。利用率峰值为 5 秒采样峰值，不是硬件连续瞬时峰值。记录器随训练结束自行退出，不需要对话持续监控。容器重启会结束训练，需要从检查点恢复。
 
-生成缓存：设置数据与地图环境变量，`SAWM_CACHE_PATH` 为新目录；运行仓库根目录下 `bash scripts/sawm/cache.sh`。Stage 2 缓存需要额外传入 `+agent.config.enable_vlm=True +agent.config.semantic_label_dir=/path/to/labels`。`cache_only=True` 避免每个缓存 worker 加载大模型。可用 `cache_future_features.py` 生成原始冻结特征，再以 `+agent.config.future_cache_dir=/path` 重新缓存 targets。
+每卡 batch 16 的四步真实数据调试实测驱动显存峰值约 **11.2 GiB**，PyTorch 分配峰值约 **10.4 GiB**；正式训练以持续记录为准。短调试的平均 GPU 利用率含启动、验证和 CPU 仿真等待，不应当作稳态吞吐或论文性能结果。
 
-训练（从根目录运行）：
-
-```bash
-export SAWM_CACHE_PATH=/path/to/sawm_cache
-export SAWM_METRIC_CACHE_PATH=/path/to/train_metric_cache_v2_pruned
-export SAWM_GPUS=1 SAWM_BATCH_SIZE=1
-bash scripts/sawm/train.sh
-# Stage 2 先使用 warmstart.py --stage2 将 Stage 1 权重转为完整 Stage 2 初始 checkpoint。
-export SAWM_STAGE=2 SAWM_SEMANTIC_LABEL_DIR=/path/to/labels
-export SAWM_VLM_PATH=/home/liulk/gaojy/SAWM/weights/Qwen2.5-VL-3B-Instruct
-export SAWM_INIT_CHECKPOINT=/path/to/stage2_initial.pt
-bash scripts/sawm/train.sh
-```
-
-`warmstart.py` 显式列出匹配/缺失的键，评测 checkpoint 使用 strict 加载。Stage 2 权重转换需在 `navsim_v2` 工作目录下运行；可传 `--vlm` 本地 Qwen 路径。未预热的新模块没有现成能力。默认每 GPU batch=1，先测完整数据链路再调整；脚本不会自动占满所有 GPU。
-
-评测：设置 `SAWM_CHECKPOINT` 后运行 `bash scripts/sawm/evaluate.sh`，用 Hydra 参数指定真实 metric cache / 数据路径。运行核心测试：
-
-```bash
-cd /home/liulk/gaojy/SAWM
-PYTHONPATH=navsim_v2 CUDA_VISIBLE_DEVICES=1 .venv-sawm/bin/python -m pytest tests/sawm -q
-PYTHONPATH=navsim_v2 CUDA_VISIBLE_DEVICES=1 .venv-sawm/bin/python scripts/sawm/benchmark_core.py
-```
-
-全模型官方权重冒烟测试在 `navsim_v2` 下运行 `../scripts/sawm/smoke_pretrained.py`（加 `--vlm` 验证真实 3B 模型），仅验证可运行和梯度，不计算真实 benchmark。基准脚本的单次耗时含启动/首次 kernel 开销，不可当成稳态推理延迟。
+Stage 2 需先运行 `warmstart.py --stage2`，并提供经过抽检的语义标签。旧的缓存式训练入口 `scripts/sawm/train.sh` 仍保留；本云部署使用 `train_cloud.py` 的按需读取入口。

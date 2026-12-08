@@ -13,6 +13,8 @@ entries=[
 ('图5：有界几何精修', 'future_feedback_refiner.py','FutureFeedbackGeometryRefiner'),
 ('图6：反事实时刻/坐标对齐损失', 'losses.py','counterfactual_loss'),
 ('图6：事实、反事实、语义、MTD 联合损失', 'sawm_jepa_agent.py','SAWMJEPAAgent.pad_loss'),
+('CPU/GPU 重叠：提交仿真', 'sawm_jepa_agent.py','SAWMJEPAAgent.submit_scores'),
+('CPU/GPU 重叠：按序回收标签', 'sawm_jepa_agent.py','SAWMJEPAAgent.resolve_scores'),
 ('图6：分组学习率', 'sawm_jepa_agent.py','SAWMJEPAAgent.get_optimizers'),
 ('图7：未来感知双评分', 'score_module/scorer.py','FutureAwareDualScorer'),
 ('图7：走廊惊奇度与动态融合', 'surprise_selector.py','CorridorSurpriseAdaptiveSelector'),

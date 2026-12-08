@@ -59,7 +59,9 @@ class AgentLightningModule(pl.LightningModule):
             mean_score=proposal_scores.mean()
             pdm_score=predictions["pdm_score"]
             pdm_score=pdm_score[torch.arange(len(pdm_score)), torch.argmax(pdm_score, dim=1)]
-            score_error=torch.abs(pdm_score - proposal_scores).mean()
+            # One executed proposal per sample: avoid B minus Bx1 broadcasting
+            # into a BxB cross-sample comparison when validation batch_size > 1.
+            score_error=torch.abs(pdm_score - proposal_scores[:, 0]).mean()
             logging_prefix="val"
             self.log(f"{logging_prefix}/score", final_score, on_step=True, on_epoch=True, prog_bar=True, sync_dist=True)
             self.log(f"{logging_prefix}/best_score", best_score, on_step=False, on_epoch=True, prog_bar=True, sync_dist=True)
