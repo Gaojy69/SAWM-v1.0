@@ -17,7 +17,7 @@ navtrain 共 103,288 场景（train 85,109、val 18,179），264,502 张前视�
 
 ## 固定来源
 
-OpenDriveLab/OpenScene `a76f840b65e972bc45e56c2adced897498e9a026`；LinhanWang/Drive-JEPA `65e0d7284f69bf29d1a4864affcfd84ca4e97a2e`；地图 pengxiang/nuplan_maps `002be96898c1dbf689a2ea2a3890dfd8ba54d301`。前视镜像 WeiXiCZ/navsim-trainval-full-front `a08a0aa345c0f0d0f12693c4bae8e2ad0d15d6cc`，缺失部分由官方 OpenScene 分片补齐。直接复制云端成品保持该来源与实际文件集合一致。
+OpenDriveLab/OpenScene `a76f840b65e972bc45e56c2adced897498e9a026`；LinhanWang/Drive-JEPA `65e0d7284f69bf29d1a4864affcfd84ca4e97a2e`；地图 pengxiang/nuplan_maps `002be96898c1dbf689a2ea2a3890dfd8ba54d301`。前视镜像 WeiXiCZ/navsim-trainval-full-front `a08a0aa345c0f0d0f12693c4bae8e2ad0d15d6cc`，缺失部分由官方 OpenScene 分片补齐。实验室以云端清单为基准，复用同一版本的镜像和训练缓存归档。归档通过云端清单记录的 SHA-256 校验，镜像覆盖的前视图逐张对比云端 SHA-256。其他必需图像、地图、日志、缓存与索引从云端传输。实验室生成的就绪清单与云端比对场景数、图像数、图像字节数、缓存数及索引 SHA-256。
 
 ## 传输后必须执行
 

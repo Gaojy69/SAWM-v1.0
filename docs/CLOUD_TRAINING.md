@@ -42,7 +42,7 @@ cd /hy-tmp/SAWM-v1.0
 nohup setsid bash scripts/sawm/cloud_train.sh > /hy-tmp/sawm-runs/launcher.log 2>&1 < /dev/null &
 ```
 
-本次正式任务于北京时间 2026-12-08 06:20 启动，使用两张 RTX 3090、BF16、每卡 batch 16 / 全局 batch 32、梯度累积 1，先运行 1 个完整 epoch；这些也是入口默认参数。已完成 13 项核心/回归测试、双卡通信预检、两组真实数据短训及验证。正式运行已越过第 10 步检查点，检查点的 615 个 state 条目中的张量全部有限，171 组 Adam 状态均有非零动量。
+首轮 Stage 1 任务于北京时间 2026-12-08 06:20 启动，使用两张 RTX 3090、BF16、每卡 batch 16 和梯度累积 1，于 12:00 完成一个 epoch。新版入口默认每卡 batch 32、每卡 6 个仿真进程并启用 CPU/GPU 重叠。首轮检查见 [STAGE1_REVIEW.md](STAGE1_REVIEW.md)，新版设置与验证范围见 [PERFORMANCE.md](PERFORMANCE.md)。
 
 正式训练路径默认为 `/hy-tmp/sawm-runs/stage1-full`。`--debug` 明确表示小规模真实数据集成调试，调试数据和产物与正式实验分开；不将调试结果报告为完整实验。恢复训练时设置一个新的 `SAWM_RUN_DIR` 并使用 `--resume /path/to/checkpoint.ckpt`，恢复优化器和训练进度；`--init-checkpoint` 仅用于模型初始化。`--epochs` 是训练总轮数，完成首轮后继续第二轮需设为 2。入口保留 `drop_last=True`，每卡每轮丢弃最后不足一个 batch 的尾批，完整场景索引未缩减。
 

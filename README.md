@@ -19,7 +19,7 @@
 - 将两组候选的 CPU 仿真提前提交，与 GPU 未来目标编码及事实动力学损失重叠；候选组独立打分、结果按提交顺序回收。`--no-overlap-simulation` 可恢复同步调度。
 - EMA 默认按全局 batch 调整：`0.996 ** (global_batch / 32)`，全局 64 时为 `0.992016`；可用 `--target-ema` 显式指定。
 - 已有双卡短测支持 batch 32 / 仿真进程 6：峰值分配约 20.57 GiB/卡，约 5.526 scenes/s；旧 batch 16 / 仿真进程 4 约 4.404 scenes/s。**这些数值来自本次重叠改造前**，不能作为重叠改造的实测收益。新调度通过 CPU 回归测试，当前云实例无可见 GPU，待恢复 GPU 后复测显存与吞吐。
-- 实验室工程目标路径 `/home/liulk/gaojy/SAWM`，数据沿用 `/data/liulk/gaojy/SAWM`。数据从云端已审计版本直接传输，包含官方全量 navtrain/navtest 场景的前视相机、地图、场景日志、训练/测试 metric cache 和多模态锚点监督；不含 LiDAR 或其余相机。语义标签仍需后续离线生成。
+- 实验室工程目标路径 `/home/liulk/gaojy/SAWM`，数据沿用 `/data/liulk/gaojy/SAWM`。数据以云端已审计版本为基准同步，包含官方全量 navtrain/navtest 场景的前视相机、地图、场景日志、训练/测试 metric cache 和多模态锚点监督；不含 LiDAR 或其余相机。语义标签仍需后续离线生成。
 - 训练入口已支持环境变量 `SAWM_DATA_ROOT` 和 `SAWM_RUN_DIR`，迁移后须重建 metric cache CSV 中的绝对路径。传输与校验方法见 [LAB_SYNC.md](docs/LAB_SYNC.md)，本次优化和测试边界见 [PERFORMANCE.md](docs/PERFORMANCE.md)。
 
 ## 创新模块与精确代码行号
